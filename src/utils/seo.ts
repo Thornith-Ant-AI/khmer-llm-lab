@@ -3,6 +3,7 @@ import {
   HOME_SEO_METADATA,
   KHMER_LLM_SEO_SECTIONS,
   resolveSeoCopy,
+  buildSchemaOrgJsonLd,
   SectionSeoEntry,
 } from '../data/seoMetadata';
 
@@ -60,9 +61,12 @@ export function applyBilingualSeo(language: Language, activeTab: string): void {
   document.documentElement.lang = language === 'km' ? 'km' : 'en';
   document.title = localized.title;
 
-  // 2. Standard SEO meta tags
+  // 2. Standard SEO & Search/AI Crawler meta tags
   upsertMetaTag('name', 'description', localized.description);
   upsertMetaTag('name', 'keywords', localized.keywords);
+  upsertMetaTag('name', 'robots', 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1');
+  upsertMetaTag('name', 'googlebot', 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1');
+  upsertMetaTag('name', 'bingbot', 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1');
 
   // 3. OpenGraph bilingual tags (Facebook, LinkedIn, Telegram, WhatsApp, Discord)
   upsertMetaTag('property', 'og:type', 'website');
@@ -97,109 +101,12 @@ export function applyBilingualSeo(language: Language, activeTab: string): void {
   upsertLinkTag('alternate', xDefaultUrl, 'x-default');
 
   // 6. Schema.org Structured Data (JSON-LD)
-  const jsonLdPayload = {
-    '@context': 'https://schema.org',
-    '@graph': [
-      {
-        '@type': 'WebApplication',
-        '@id': `${basePath}#webapp`,
-        name: 'Khmer LLM Architect & Pretraining Lab',
-        alternateName: 'មន្ទីរពិសោធន៍វិស្វកម្ម Khmer LLM',
-        url: basePath,
-        image: ogImageUrl,
-        applicationCategory: 'DeveloperApplication',
-        operatingSystem: 'All',
-        inLanguage: language === 'km' ? ['km', 'en'] : ['en', 'km'],
-        availableLanguage: [
-          { '@type': 'Language', name: 'English', alternateName: 'en' },
-          { '@type': 'Language', name: 'Khmer', alternateName: 'km' },
-        ],
-        description: localized.description,
-        keywords: localized.keywords,
-        about: [
-          { '@type': 'Thing', name: 'Khmer Large Language Models (Khmer LLM)' },
-          { '@type': 'Thing', name: 'Khmer Natural Language Processing (Khmer NLP)' },
-          { '@type': 'Thing', name: 'SentencePiece Subword Tokenization' },
-          { '@type': 'Thing', name: 'Khmer Corpus Curation & Unicode Hygiene' },
-        ],
-        offers: {
-          '@type': 'Offer',
-          price: '0',
-          priceCurrency: 'USD',
-        },
-      },
-      {
-        '@type': 'WebPage',
-        '@id': canonicalUrl,
-        url: canonicalUrl,
-        name: localized.title,
-        description: localized.description,
-        inLanguage: language === 'km' ? 'km' : 'en',
-        isPartOf: { '@id': `${basePath}#webapp` },
-      },
-      {
-        '@type': 'BreadcrumbList',
-        itemListElement: [
-          {
-            '@type': 'ListItem',
-            position: 1,
-            name:
-              language === 'km'
-                ? 'មន្ទីរពិសោធន៍ Khmer LLM'
-                : 'Khmer LLM Lab',
-            item: `${basePath}?lang=${language}`,
-          },
-          {
-            '@type': 'ListItem',
-            position: 2,
-            name: localized.breadcrumb,
-            item: canonicalUrl,
-          },
-        ],
-      },
-      {
-        '@type': 'FAQPage',
-        mainEntity:
-          language === 'km'
-            ? [
-                {
-                  '@type': 'Question',
-                  name: 'ហេតុអ្វីបានជាម៉ូដែល LLM បស្ចិមប្រទេសពិបាកដំណើរការជាមួយភាសាខ្មែរ?',
-                  acceptedAnswer: {
-                    '@type': 'Answer',
-                    text: 'ភាសាខ្មែរសរសេរជាប់គ្នាដោយគ្មានដកឃ្លារវាងពាក្យ (Scriptio Continua) និងមានជើងព្យញ្ជនៈស្មុគស្មាញ ដែលធ្វើឱ្យថូខិនណាយស័រស្តង់ដារបំបែកអក្សរខ្មែរជាបៃច្រើនហួសហេតុ។ ការបង្កើត SentencePiece BPE ផ្ទាល់ខ្លួនសម្រាប់ Khmer LLM អាចបង្រួមថូខិនបានប្រសើរជាង 4.2 ដង។',
-                  },
-                },
-                {
-                  '@type': 'Question',
-                  name: 'តើទិន្នន័យអ្វីខ្លះដែលល្អបំផុតសម្រាប់បង្វឹក Khmer LLM ពីដំបូង?',
-                  acceptedAnswer: {
-                    '@type': 'Answer',
-                    text: 'ស្តង់ដារបង្វឹក Khmer LLM ល្អបំផុតផ្អែកលើឋានានុក្រមទិន្នន័យ ៤ កម្រិត៖ កម្រិត ១ អក្សរសិល្ប៍ពុទ្ធសាសនបណ្ឌិត្យ និងច្បាប់ជាតិ កម្រិត ២ សព្វវចនាធិប្បាយ និងអប់រំ កម្រិត ៣ ព័ត៌មានវេបដែលច្រោះ Limon និងសាររំខានរួច និងកម្រិត ៤ ទិន្នន័យសំយោគ SFT។',
-                  },
-                },
-              ]
-            : [
-                {
-                  '@type': 'Question',
-                  name: 'Why do standard Western LLMs struggle with Khmer text?',
-                  acceptedAnswer: {
-                    '@type': 'Answer',
-                    text: 'Khmer uses scriptio continua without inter-word spaces and stacks subscript Coeng consonants, causing Western byte-fallback tokenizers to fragment Khmer into excessive tokens. A Khmer-optimized SentencePiece BPE tokenizer achieves 4.2x better token compression.',
-                  },
-                },
-                {
-                  '@type': 'Question',
-                  name: 'What datasets are required to train a Khmer LLM from scratch?',
-                  acceptedAnswer: {
-                    '@type': 'Answer',
-                    text: 'Training a Khmer foundation LLM relies on a 4-tier corpus hierarchy: Tier 1 Buddhist Institute classics and Royal decrees, Tier 2 Wikipedia and academic curricula, Tier 3 sanitized news web crawls free of Limon ASCII and casino spam, and Tier 4 culturally grounded SFT data.',
-                  },
-                },
-              ],
-      },
-    ],
-  };
+  const jsonLdPayload = buildSchemaOrgJsonLd(
+    language,
+    section.id,
+    window.location.origin,
+    ogImageUrl
+  );
 
   let ldScript = document.getElementById('khmer-llm-schema') as HTMLScriptElement | null;
   if (!ldScript) {

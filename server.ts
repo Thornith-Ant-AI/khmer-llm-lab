@@ -7,8 +7,13 @@ import { GoogleGenAI, Type } from '@google/genai';
 import {
   KHMER_LLM_SEO_SECTIONS,
   resolveSeoCopy,
+  buildSchemaOrgJsonLd,
   type SeoLanguage,
 } from './src/data/seoMetadata.ts';
+import {
+  buildLlmsTxt,
+  buildCrawlerNoscriptHtml,
+} from './src/data/llmsContent.ts';
 
 dotenv.config();
 
@@ -95,7 +100,7 @@ function isHtmlPageOrCrawlerRequest(req: express.Request): boolean {
   const accept = req.headers.accept || '';
   const ua = req.get('user-agent') || '';
   const isSocialOrSearchBot =
-    /facebookexternalhit|facebot|linkedinbot|telegrambot|twitterbot|whatsapp|slackbot|discordbot|pinterest|vkshare|googlebot|bingbot|applebot|embedly|quora|outbrain|crawler|spider|bot/i.test(
+    /facebookexternalhit|facebot|linkedinbot|telegrambot|twitterbot|whatsapp|slackbot|discordbot|pinterest|vkshare|googlebot|google-extended|googleother|bingbot|duckduckbot|yandexbot|baiduspider|applebot|oai-searchbot|chatgpt-user|gptbot|claudebot|claude-user|claude-searchbot|anthropic-ai|perplexitybot|perplexity-user|grokbot|xai-crawler|meta-externalagent|cohere-ai|embedly|quora|outbrain|crawler|spider|bot/i.test(
       ua
     );
   return req.path === '/' || req.path === '/index.html' || accept.includes('text/html') || isSocialOrSearchBot;
@@ -176,30 +181,114 @@ function injectSocialMetaTags(html: string, req: express.Request): string {
     );
   }
 
+  const jsonLdPayload = buildSchemaOrgJsonLd(langParam, sectionParam, baseUrl, ogImageUrl);
+  const safeJsonLdString = JSON.stringify(jsonLdPayload).replace(/</g, '\\u003c');
+  const jsonLdBlock = `<!-- SSR_JSON_LD_START -->
+    <script id="khmer-llm-schema" type="application/ld+json">${safeJsonLdString}</script>
+    <!-- SSR_JSON_LD_END -->`;
+
+  if (out.includes('<!-- SSR_JSON_LD_START -->') && out.includes('<!-- SSR_JSON_LD_END -->')) {
+    out = out.replace(
+      /<!-- SSR_JSON_LD_START -->[\s\S]*?<!-- SSR_JSON_LD_END -->/,
+      jsonLdBlock
+    );
+  }
+
+  const noscriptBlock = `<!-- SSR_NOSCRIPT_START -->
+    ${buildCrawlerNoscriptHtml(baseUrl, langParam, sectionParam)}
+    <!-- SSR_NOSCRIPT_END -->`;
+
+  if (out.includes('<!-- SSR_NOSCRIPT_START -->') && out.includes('<!-- SSR_NOSCRIPT_END -->')) {
+    out = out.replace(
+      /<!-- SSR_NOSCRIPT_START -->[\s\S]*?<!-- SSR_NOSCRIPT_END -->/,
+      noscriptBlock
+    );
+  }
+
   return out;
 }
 
+app.get('/llms.txt', (req, res) => {
+  const baseUrl = resolveSiteBaseUrl(req);
+  res.type('text/markdown; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.setHeader('X-Robots-Tag', 'all');
+  res.send(buildLlmsTxt(baseUrl, false));
+});
+
+app.get('/llms-full.txt', (req, res) => {
+  const baseUrl = resolveSiteBaseUrl(req);
+  res.type('text/markdown; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.setHeader('X-Robots-Tag', 'all');
+  res.send(buildLlmsTxt(baseUrl, true));
+});
+
 app.get('/robots.txt', (req, res) => {
   const baseUrl = resolveSiteBaseUrl(req);
-  res.type('text/plain');
-  res.send(`User-agent: *\nAllow: /\n\nSitemap: ${baseUrl}/sitemap.xml\n`);
+  const aiAndSearchCrawlers = [
+    'Googlebot',
+    'Google-Extended',
+    'GoogleOther',
+    'Bingbot',
+    'DuckDuckBot',
+    'Applebot',
+    'Applebot-Extended',
+    'OAI-SearchBot',
+    'ChatGPT-User',
+    'GPTBot',
+    'ClaudeBot',
+    'Claude-User',
+    'Claude-SearchBot',
+    'anthropic-ai',
+    'PerplexityBot',
+    'Perplexity-User',
+    'GrokBot',
+    'xAI-Crawler',
+    'Meta-ExternalAgent',
+    'cohere-ai',
+    'YandexBot',
+    'Baiduspider',
+    'CCBot',
+    '*'
+  ];
+
+  const rules = aiAndSearchCrawlers
+    .map((agent) => `User-agent: ${agent}\nAllow: /\nAllow: /llms.txt\nAllow: /llms-full.txt\nDisallow: /api/`)
+    .join('\n\n');
+
+  res.type('text/plain; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.send(`${rules}\n\nSitemap: ${baseUrl}/sitemap.xml\n# LLMs Index: ${baseUrl}/llms.txt\n# LLMs Full Specification: ${baseUrl}/llms-full.txt\n`);
 });
 
 app.get('/sitemap.xml', (req, res) => {
   const baseUrl = resolveSiteBaseUrl(req);
+  const lastMod = '2026-11-26';
+  const ogImage = `${baseUrl}/og-khmer-llm.jpg`;
   const rootEntry = `  <url>
     <loc>${baseUrl}/?lang=en</loc>
+    <lastmod>${lastMod}</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="${baseUrl}/?lang=en" />
     <xhtml:link rel="alternate" hreflang="km" href="${baseUrl}/?lang=km" />
     <xhtml:link rel="alternate" hreflang="x-default" href="${baseUrl}/" />
+    <image:image>
+      <image:loc>${ogImage}</image:loc>
+      <image:title>Khmer LLM Architect &amp; Pretraining Lab</image:title>
+    </image:image>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
     <loc>${baseUrl}/?lang=km</loc>
+    <lastmod>${lastMod}</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="${baseUrl}/?lang=en" />
     <xhtml:link rel="alternate" hreflang="km" href="${baseUrl}/?lang=km" />
     <xhtml:link rel="alternate" hreflang="x-default" href="${baseUrl}/" />
+    <image:image>
+      <image:loc>${ogImage}</image:loc>
+      <image:title>មន្ទីរពិសោធន៍វិស្វកម្ម Khmer LLM</image:title>
+    </image:image>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>`;
@@ -207,24 +296,30 @@ app.get('/sitemap.xml', (req, res) => {
   const sectionEntries = SEO_SECTION_IDS.map(
     (id) => `  <url>
     <loc>${baseUrl}/?section=${id}&amp;lang=en</loc>
+    <lastmod>${lastMod}</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="${baseUrl}/?section=${id}&amp;lang=en" />
     <xhtml:link rel="alternate" hreflang="km" href="${baseUrl}/?section=${id}&amp;lang=km" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="${baseUrl}/?section=${id}" />
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
     <loc>${baseUrl}/?section=${id}&amp;lang=km</loc>
+    <lastmod>${lastMod}</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="${baseUrl}/?section=${id}&amp;lang=en" />
     <xhtml:link rel="alternate" hreflang="km" href="${baseUrl}/?section=${id}&amp;lang=km" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="${baseUrl}/?section=${id}" />
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>`
   ).join('\n');
 
-  res.type('application/xml');
+  res.type('application/xml; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
   res.send(`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
-        xmlns:xhtml="http://www.w3.org/1999/xhtml">
+        xmlns:xhtml="http://www.w3.org/1999/xhtml"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
 ${rootEntry}
 ${sectionEntries}
 </urlset>`);

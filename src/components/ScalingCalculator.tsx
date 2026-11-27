@@ -17,6 +17,7 @@ import { HardwareEfficiencyHeatmap } from './HardwareEfficiencyHeatmap';
 import { CostPerTokenComparisonChart } from './CostPerTokenComparisonChart';
 import { MemorySensitivityAnalysis } from './MemorySensitivityAnalysis';
 import { GpuTflopsPerDollarChart } from './GpuTflopsPerDollarChart';
+import { ComputeCostAnalyzer } from './ComputeCostAnalyzer';
 import {
   HardwareProfilePersistenceBar,
   ACTIVE_CONFIG_STORAGE_KEY
@@ -139,7 +140,7 @@ export const ScalingCalculator: React.FC = () => {
   // Toast notification state
   const [toast, setToast] = useState<ToastNotice | null>(null);
   const [viewMode, setViewMode] = useState<
-    'all' | 'hardware_benchmark' | 'gpu_simulator' | 'efficiency_heatmap' | 'tflops_per_dollar' | 'cost_per_token' | 'sensitivity' | 'infra_cost' | 'monitoring' | 'cost_projection' | 'gpu_benchmarks' | 'hardware_analysis'
+    'all' | 'hardware_benchmark' | 'gpu_simulator' | 'efficiency_heatmap' | 'tflops_per_dollar' | 'cost_per_token' | 'compute_cost_analyzer' | 'sensitivity' | 'infra_cost' | 'monitoring' | 'cost_projection' | 'gpu_benchmarks' | 'hardware_analysis'
   >('all');
 
   // Validation errors map
@@ -561,6 +562,18 @@ export const ScalingCalculator: React.FC = () => {
           </button>
 
           <button
+            onClick={() => setViewMode('compute_cost_analyzer')}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-mono font-medium transition-colors whitespace-nowrap shrink-0 ${
+              viewMode === 'compute_cost_analyzer'
+                ? 'bg-emerald-400 text-slate-950 font-bold shadow-sm'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <DollarSign className="w-3.5 h-3.5" />
+            <span>{tr('TCO & Depreciation (D3)', 'វិភាគ TCO និងរំលស់ (D3)')}</span>
+          </button>
+
+          <button
             onClick={() => setViewMode('sensitivity')}
             className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-mono font-medium transition-colors whitespace-nowrap shrink-0 ${
               viewMode === 'sensitivity'
@@ -591,6 +604,7 @@ export const ScalingCalculator: React.FC = () => {
           {viewMode === 'efficiency_heatmap' && tr('D3 heatmap comparing training time vs. total budget across A100, H100, and B200 cloud clusters', 'ផែនទីកំដៅ D3 ប្រៀបធៀបពេលវេលា និងថវិកា A100, H100 និង B200')}
           {viewMode === 'tflops_per_dollar' && tr('D3 comparison of effective TFLOPS per dollar across A100, H100, and B200 clusters for Khmer transformer architectures', 'ក្រាហ្វ D3 ប្រៀបធៀប TFLOPS ក្នុង ១ ដុល្លាររវាងចង្កោម A100, H100 និង B200 សម្រាប់ស្ថាបត្យកម្មខ្មែរ')}
           {viewMode === 'cost_per_token' && tr('D3 comparative bar chart contrasting local H100 CapEx clusters against cloud-provider Spot instances', 'តារាង D3 ប្រៀបធៀបថ្លៃក្នុងមួយថូខិនរវាងចង្កោម H100 ផ្ទាល់ខ្លួន និង Cloud Spot')}
+          {viewMode === 'compute_cost_analyzer' && tr('D3 Total Cost of Ownership (TCO) & hardware depreciation curves comparing on-premise H100 clusters against AWS, GCP, OCI, and specialized clouds', 'ក្រាហ្វ D3 ប្រៀបធៀប TCO និងរំលស់ផ្នែករឹងរវាងចង្កោម H100 ផ្ទាល់ខ្លួន និងក្រុមហ៊ុនពពក')}
           {viewMode === 'sensitivity' && tr('Simulates GQA KV head count & hidden dimension sweeps against per-GPU FSDP/activation VRAM headroom', 'ក្លែងធ្វើការប្រែប្រួលចំនួនក្បាល GQA និងទំហំ Hidden Layer ធៀបនឹងដែនកំណត់ VRAM')}
           {viewMode === 'gpu_benchmarks' && tr('Performance benchmarks across H100 vs A100 vs TPU v4 across 0.5B to 13B scales', 'ការវាស់ស្ទង់សមត្ថភាព H100 ធៀប A100 ធៀប TPU v4 ពីទំហំ 0.5B ដល់ 13B')}
           {viewMode === 'hardware_analysis' && tr('Historical GPU utilization efficiency across transformer architectures & compute budget optimizer', 'ប្រសិទ្ធភាពប្រើប្រាស់ GPU ប្រវត្តិសាស្ត្រតាមស្ថាបត្យកម្ម Transformer និងការជ្រើសរើសផ្នែករឹងតាមថវិកា')}
@@ -1060,6 +1074,11 @@ export const ScalingCalculator: React.FC = () => {
           precision={activePrecision}
           gpuCount={safeConfig.gpuCount}
         />
+      )}
+
+      {/* D3 Compute Cost Analyzer (On-Premise H100 Cluster TCO vs Cloud Providers with Depreciation Timeline) */}
+      {(viewMode === 'all' || viewMode === 'compute_cost_analyzer' || viewMode === 'cost_projection') && (
+        <ComputeCostAnalyzer />
       )}
 
       {/* Architectural Sensitivity Analysis (GQA Head Count & Hidden Dimension Memory Impact) */}

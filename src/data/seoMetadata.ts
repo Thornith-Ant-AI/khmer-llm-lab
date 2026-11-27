@@ -300,3 +300,192 @@ export function resolveSeoCopy(
     resolvedSectionId: null,
   };
 }
+
+export function buildSchemaOrgJsonLd(
+  language: SeoLanguage,
+  sectionId: string | null | undefined,
+  baseUrl: string,
+  ogImageUrl: string
+) {
+  const cleanBase = (baseUrl || '').replace(/\/+$/, '');
+  const rootUrl = cleanBase ? `${cleanBase}/` : '/';
+  const seo = resolveSeoCopy(language, sectionId);
+  const canonicalUrl = seo.resolvedSectionId
+    ? `${rootUrl}?section=${encodeURIComponent(seo.resolvedSectionId)}&lang=${language}`
+    : `${rootUrl}?lang=${language}`;
+
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebSite',
+        '@id': `${rootUrl}#website`,
+        url: rootUrl,
+        name: 'Khmer LLM Architect & Pretraining Lab',
+        alternateName: 'មន្ទីរពិសោធន៍វិស្វកម្ម Khmer LLM',
+        description: HOME_SEO_METADATA[language].description,
+        inLanguage: ['en', 'km'],
+        potentialAction: {
+          '@type': 'SearchAction',
+          target: {
+            '@type': 'EntryPoint',
+            urlTemplate: `${rootUrl}?section={search_term_string}&lang=${language}`,
+          },
+          'query-input': 'required name=search_term_string',
+        },
+      },
+      {
+        '@type': 'Person',
+        '@id': `${rootUrl}#author`,
+        name: 'HUON THORNITH',
+        email: 'mailto:me@thornith.com',
+        url: 'https://thornith.com',
+        sameAs: [
+          'https://www.linkedin.com/in/thornithhuon',
+          'https://t.me/thornithhuon',
+          'https://thornith.com',
+        ],
+        jobTitle: 'Principal Researcher & Systems Architect',
+      },
+      {
+        '@type': 'WebApplication',
+        '@id': `${rootUrl}#webapp`,
+        name: 'Khmer LLM Architect & Pretraining Lab',
+        alternateName: 'មន្ទីរពិសោធន៍វិស្វកម្ម Khmer LLM',
+        url: rootUrl,
+        image: ogImageUrl,
+        applicationCategory: 'DeveloperApplication',
+        applicationSubCategory: 'Artificial Intelligence & NLP Engineering',
+        operatingSystem: 'All',
+        isAccessibleForFree: true,
+        inLanguage: language === 'km' ? ['km', 'en'] : ['en', 'km'],
+        availableLanguage: [
+          { '@type': 'Language', name: 'English', alternateName: 'en' },
+          { '@type': 'Language', name: 'Khmer', alternateName: 'km' },
+        ],
+        author: { '@id': `${rootUrl}#author` },
+        description: seo.description,
+        keywords: seo.keywords,
+        about: [
+          { '@type': 'Thing', name: 'Khmer Large Language Models (Khmer LLM)' },
+          { '@type': 'Thing', name: 'Khmer Natural Language Processing (Khmer NLP)' },
+          { '@type': 'Thing', name: 'SentencePiece Subword Tokenization' },
+          { '@type': 'Thing', name: 'Khmer Corpus Curation & Unicode Hygiene' },
+          { '@type': 'Thing', name: 'Chinchilla Compute Scaling Laws' },
+        ],
+        featureList: [
+          '4-Tier Khmer Pretraining Corpus Matrix',
+          'Khmer SentencePiece BPE Tokenizer & Compression Lab',
+          'Limon Legacy Font & Spam Corpus Cleaner',
+          'Chinchilla GPU/TPU Scaling & TFLOPS-per-Dollar Calculator',
+          'Khmer Linguistic Register & SFT Bias Studio',
+          'Open-Source Khmer LLM Directory',
+        ],
+        offers: {
+          '@type': 'Offer',
+          price: '0',
+          priceCurrency: 'USD',
+        },
+      },
+      {
+        '@type': 'WebPage',
+        '@id': canonicalUrl,
+        url: canonicalUrl,
+        name: seo.title,
+        description: seo.description,
+        inLanguage: language === 'km' ? 'km' : 'en',
+        isPartOf: { '@id': `${rootUrl}#website` },
+        about: { '@id': `${rootUrl}#webapp` },
+        primaryImageOfPage: {
+          '@type': 'ImageObject',
+          url: ogImageUrl,
+          width: 1200,
+          height: 630,
+        },
+        speakable: {
+          '@type': 'SpeakableSpecification',
+          cssSelector: ['h1', 'h2', 'meta[name="description"]'],
+        },
+      },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          {
+            '@type': 'ListItem',
+            position: 1,
+            name: language === 'km' ? 'មន្ទីរពិសោធន៍ Khmer LLM' : 'Khmer LLM Lab',
+            item: `${rootUrl}?lang=${language}`,
+          },
+          ...(seo.resolvedSectionId
+            ? [
+                {
+                  '@type': 'ListItem',
+                  position: 2,
+                  name: seo.breadcrumb,
+                  item: canonicalUrl,
+                },
+              ]
+            : []),
+        ],
+      },
+      {
+        '@type': 'FAQPage',
+        mainEntity:
+          language === 'km'
+            ? [
+                {
+                  '@type': 'Question',
+                  name: 'ហេតុអ្វីបានជាម៉ូដែល LLM បស្ចិមប្រទេសពិបាកដំណើរការជាមួយភាសាខ្មែរ?',
+                  acceptedAnswer: {
+                    '@type': 'Answer',
+                    text: 'ភាសាខ្មែរសរសេរជាប់គ្នាដោយគ្មានដកឃ្លារវាងពាក្យ (Scriptio Continua) និងមានជើងព្យញ្ជនៈស្មុគស្មាញ ដែលធ្វើឱ្យថូខិនណាយស័រស្តង់ដារបំបែកអក្សរខ្មែរជាបៃច្រើនហួសហេតុ។ ការបង្កើត SentencePiece BPE ផ្ទាល់ខ្លួនសម្រាប់ Khmer LLM អាចបង្រួមថូខិនបានប្រសើរជាង 4.2 ដង។',
+                  },
+                },
+                {
+                  '@type': 'Question',
+                  name: 'តើទិន្នន័យអ្វីខ្លះដែលល្អបំផុតសម្រាប់បង្វឹក Khmer LLM ពីដំបូង?',
+                  acceptedAnswer: {
+                    '@type': 'Answer',
+                    text: 'ស្តង់ដារបង្វឹក Khmer LLM ល្អបំផុតផ្អែកលើឋានានុក្រមទិន្នន័យ ៤ កម្រិត៖ កម្រិត ១ អក្សរសិល្ប៍ពុទ្ធសាសនបណ្ឌិត្យ និងច្បាប់ជាតិ កម្រិត ២ សព្វវចនាធិប្បាយ និងអប់រំ កម្រិត ៣ ព័ត៌មានវេបដែលច្រោះ Limon និងសាររំខានរួច និងកម្រិត ៤ ទិន្នន័យសំយោគ SFT។',
+                  },
+                },
+                {
+                  '@type': 'Question',
+                  name: 'តើការគណនា Chinchilla Scaling ត្រូវការថូខិន និង GPU ប៉ុន្មានសម្រាប់ Khmer LLM 1.5B?',
+                  acceptedAnswer: {
+                    '@type': 'Answer',
+                    text: 'ម៉ូដែល Khmer LLM ទំហំ 1.5B ប៉ារ៉ាម៉ែត្រ ត្រូវការថូខិនបង្វឹកចន្លោះ 30B ទៅ 60B ថូខិន ហើយអាចបង្វឹកបានលើចង្កោម H100, A100 ឬ TPU v4 ដោយគណនាតាមម៉ាស៊ីនគណនា Scaling Calculator។',
+                  },
+                },
+              ]
+            : [
+                {
+                  '@type': 'Question',
+                  name: 'Why do standard Western LLMs struggle with Khmer text?',
+                  acceptedAnswer: {
+                    '@type': 'Answer',
+                    text: 'Khmer uses scriptio continua without inter-word spaces and stacks subscript Coeng consonants, causing Western byte-fallback tokenizers to fragment Khmer into excessive tokens. A Khmer-optimized SentencePiece BPE tokenizer achieves 4.2x better token compression.',
+                  },
+                },
+                {
+                  '@type': 'Question',
+                  name: 'What datasets are required to train a Khmer LLM from scratch?',
+                  acceptedAnswer: {
+                    '@type': 'Answer',
+                    text: 'Training a Khmer foundation LLM relies on a 4-tier corpus hierarchy: Tier 1 Buddhist Institute classics and Royal decrees, Tier 2 Wikipedia and academic curricula, Tier 3 sanitized news web crawls free of Limon ASCII and casino spam, and Tier 4 culturally grounded SFT data.',
+                  },
+                },
+                {
+                  '@type': 'Question',
+                  name: 'How many tokens and GPUs are needed to pretrain a 1.5B Khmer foundation model?',
+                  acceptedAnswer: {
+                    '@type': 'Answer',
+                    text: 'Following Chinchilla scaling laws, a 1.5B Khmer transformer typically trains on 30B to 60B clean tokens using BF16 precision across H100, A100, B200, or Cloud TPU v4 clusters.',
+                  },
+                },
+              ],
+      },
+    ],
+  };
+}
+

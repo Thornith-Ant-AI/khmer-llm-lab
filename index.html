@@ -12,9 +12,19 @@
       name="keywords"
       content="Khmer LLM, Khmer Large Language Model, Khmer NLP, Khmer Tokenizer, SentencePiece Khmer, Khmer Corpus Cleaning, Open Source Khmer AI, ភាសាខ្មែរ LLM, ម៉ូដែលភាសាខ្មែរ, បញ្ញាសិប្បនិម្មិតខ្មែរ, ថូខិនណាយស័រខ្មែរ"
     />
-    <meta name="author" content="Khmer LLM Architect &amp; Pretraining Lab" />
-    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="author" content="HUON THORNITH — Khmer LLM Architect &amp; Pretraining Lab" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="googlebot" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="bingbot" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="AI-Crawler" content="allow" />
+    <meta name="dc.title" content="Khmer LLM Architect &amp; Pretraining Lab" />
+    <meta name="dc.language" content="en, km" />
     <meta name="theme-color" content="#020617" />
+    <link rel="icon" href="/favicon.ico" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="sitemap" type="application/xml" title="XML Sitemap" href="/sitemap.xml" />
+    <link rel="alternate" type="text/markdown" title="LLMs.txt Index" href="/llms.txt" />
+    <link rel="alternate" type="text/markdown" title="LLMs-Full Technical Specification" href="/llms-full.txt" />
 
     <!-- Bilingual Canonical & Alternate Links Fallback (Skipped if SSR already emitted canonical) -->
     <script>
@@ -73,6 +83,7 @@
     />
     <!-- SSR_SOCIAL_META_END -->
 
+    <!-- SSR_JSON_LD_START -->
     <!-- Schema.org Structured Data (Khmer LLM Engineering & Research) -->
     <script id="khmer-llm-schema" type="application/ld+json">
       {
@@ -121,6 +132,7 @@
         ]
       }
     </script>
+    <!-- SSR_JSON_LD_END -->
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -128,6 +140,15 @@
   </head>
   <body class="bg-slate-950 text-slate-100 antialiased selection:bg-amber-500/20 selection:text-amber-200 min-h-screen">
     <div id="root"></div>
+    <!-- SSR_NOSCRIPT_START -->
+    <noscript>
+      <main style="max-width:960px;margin:0 auto;padding:32px 20px;font-family:sans-serif;color:#f1f5f9;background:#020617;">
+        <h1>Khmer LLM Architect &amp; Pretraining Lab</h1>
+        <p>Engineering roadmap, 4-tier Khmer corpus matrix, Coeng &amp; scriptio continua tokenizer lab, Chinchilla GPU scaling calculator, and open-source Khmer LLM directory in English and Khmer.</p>
+        <p><a href="/llms.txt">LLMs.txt Index</a> · <a href="/llms-full.txt">LLMs-Full Specification</a> · <a href="/sitemap.xml">XML Sitemap</a></p>
+      </main>
+    </noscript>
+    <!-- SSR_NOSCRIPT_END -->
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
