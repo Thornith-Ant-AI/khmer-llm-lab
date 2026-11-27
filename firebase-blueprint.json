@@ -63,6 +63,42 @@
         "viewportCategory",
         "visitedAt"
       ]
+    },
+    "SiteCounter": {
+      "title": "SiteCounter",
+      "description": "Aggregate non-PII website visit counter maintained atomically with verified visit records.",
+      "type": "object",
+      "properties": {
+        "counterId": {
+          "type": "string",
+          "description": "Singleton counter identifier.",
+          "enum": ["website"],
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "totalVisits": {
+          "type": "integer",
+          "description": "Cumulative count of recorded website visits."
+        },
+        "lastSection": {
+          "type": "string",
+          "description": "Most recently visited workbench section.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest recorded visit."
+        }
+      },
+      "required": [
+        "counterId",
+        "totalVisits",
+        "lastSection",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -71,6 +107,12 @@
         "$ref": "#/entities/WebsiteVisit"
       },
       "description": "Immutable visit records authored by verified signed-in users and readable by owners or admins."
+    },
+    "/site_counters/{counterId}": {
+      "schema": {
+        "$ref": "#/entities/SiteCounter"
+      },
+      "description": "Publicly readable non-PII aggregate website visit counter updated atomically with verified visit records."
     }
   }
 }

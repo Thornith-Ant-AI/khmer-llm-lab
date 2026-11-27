@@ -2,6 +2,7 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import dotenv from 'dotenv';
+import nodemailer from 'nodemailer';
 import { GoogleGenAI, Type } from '@google/genai';
 import {
   KHMER_LLM_SEO_SECTIONS,
@@ -28,11 +29,29 @@ if (apiKey) {
   });
 }
 
+function getGoogleSmtpConfig() {
+  const user = (process.env.GOOGLE_SMTP_USER || process.env.SMTP_USER || '').trim();
+  const pass = (process.env.GOOGLE_SMTP_APP_PASSWORD || process.env.SMTP_PASS || '').trim();
+  const host = (process.env.SMTP_HOST || 'smtp.gmail.com').trim();
+  const port = Number(process.env.SMTP_PORT) || 465;
+  const recipient = (process.env.CONTACT_RECIPIENT_EMAIL || 'me@thornith.com').trim();
+  return {
+    user,
+    pass,
+    host,
+    port,
+    recipient,
+    isConfigured: Boolean(user && pass)
+  };
+}
+
 // Health check endpoint
 app.get('/api/health', (req, res) => {
+  const smtp = getGoogleSmtpConfig();
   res.json({
     status: 'ok',
     hasGeminiKey: Boolean(apiKey),
+    hasSmtpConfig: smtp.isConfigured,
     timestamp: new Date().toISOString()
   });
 });
@@ -506,32 +525,162 @@ Answer this technical query concisely:
   }
 });
 
-// Contact form inquiry endpoint (local validation and submission recording)
-app.post('/api/contact', (req, res) => {
+function stripHeaderNewlines(value: string): string {
+  return value.replace(/[\r\n]+/g, ' ').trim();
+}
+
+function escapeHtmlText(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+const VALID_CONTACT_CATEGORIES = new Set(['corpus', 'linguistic', 'compute', 'general']);
+const VALID_PREFERRED_LANGS = new Set(['km', 'en', 'bilingual']);
+
+const CATEGORY_LABELS: Record<string, string> = {
+  corpus: 'Khmer Corpus Contribution',
+  linguistic: 'Linguistic & Orthography Review',
+  compute: 'GPU Compute & Research Grant',
+  general: 'General Inquiry'
+};
+
+// Contact form inquiry endpoint with Google SMTP delivery to me@thornith.com
+app.post('/api/contact', async (req, res) => {
   const { name, email, organization, category, preferredLang, message } = req.body || {};
 
-  if (!name || typeof name !== 'string' || name.trim().length < 2) {
-    return res.status(400).json({ error: 'Name is required (minimum 2 characters).' });
+  if (!name || typeof name !== 'string' || name.trim().length < 2 || name.trim().length > 120) {
+    return res.status(400).json({ error: 'Name is required (2 to 120 characters).' });
   }
-  if (!email || typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+  if (
+    !email ||
+    typeof email !== 'string' ||
+    email.trim().length > 254 ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+  ) {
     return res.status(400).json({ error: 'A valid email address is required.' });
   }
-  if (!message || typeof message !== 'string' || message.trim().length < 10) {
-    return res.status(400).json({ error: 'Message must be at least 10 characters.' });
+  if (!message || typeof message !== 'string' || message.trim().length < 10 || message.trim().length > 5000) {
+    return res.status(400).json({ error: 'Message must be between 10 and 5,000 characters.' });
   }
+
+  const safeCategory =
+    typeof category === 'string' && VALID_CONTACT_CATEGORIES.has(category) ? category : 'general';
+  const safePreferredLang =
+    typeof preferredLang === 'string' && VALID_PREFERRED_LANGS.has(preferredLang)
+      ? preferredLang
+      : 'bilingual';
+  const safeOrg =
+    typeof organization === 'string' ? organization.trim().slice(0, 150) : '';
 
   const submission = {
     id: `INQ-${Date.now().toString(36).toUpperCase()}`,
     name: name.trim(),
     email: email.trim(),
-    organization: typeof organization === 'string' ? organization.trim() : '',
-    category: typeof category === 'string' ? category : 'general',
-    preferredLang: typeof preferredLang === 'string' ? preferredLang : 'bilingual',
+    organization: safeOrg,
+    category: safeCategory,
+    preferredLang: safePreferredLang,
     message: message.trim(),
     createdAt: new Date().toISOString()
   };
 
-  res.status(201).json({ success: true, submission });
+  const smtp = getGoogleSmtpConfig();
+  if (!smtp.isConfigured) {
+    return res.status(201).json({
+      success: true,
+      emailSent: false,
+      emailStatus: 'smtp_not_configured',
+      recipient: smtp.recipient,
+      notice:
+        'Inquiry recorded, but Google SMTP credentials (GOOGLE_SMTP_USER and GOOGLE_SMTP_APP_PASSWORD) are not configured on the server.',
+      submission
+    });
+  }
+
+  try {
+    const transporter = nodemailer.createTransport({
+      host: smtp.host,
+      port: smtp.port,
+      secure: smtp.port === 465,
+      auth: {
+        user: smtp.user,
+        pass: smtp.pass
+      },
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000
+    });
+
+    const categoryLabel = CATEGORY_LABELS[submission.category] || 'General Inquiry';
+    const headerSafeName = stripHeaderNewlines(submission.name).replace(/"/g, '');
+    const headerSafeEmail = stripHeaderNewlines(submission.email);
+    const subject = `[Khmer LLM Lab] ${categoryLabel} — ${headerSafeName} (${submission.id})`;
+
+    const textBody = [
+      'New Inquiry Submitted via Khmer LLM Pretraining Lab',
+      '====================================================',
+      `Reference ID:       ${submission.id}`,
+      `Submitted At (UTC): ${submission.createdAt}`,
+      `Name:               ${submission.name}`,
+      `Email:              ${submission.email}`,
+      `Organization:       ${submission.organization || '(Not provided)'}`,
+      `Topic:              ${categoryLabel}`,
+      `Preferred Language: ${submission.preferredLang}`,
+      '',
+      'Message:',
+      '----------------------------------------------------',
+      submission.message
+    ].join('\n');
+
+    const safeHtmlMessage = escapeHtmlText(submission.message).replace(/\r?\n/g, '<br />');
+    const htmlBody = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 640px; margin: 0 auto; color: #0f172a; background: #f8fafc; padding: 24px; border-radius: 12px; border: 1px solid #e2e8f0;">
+        <div style="border-bottom: 2px solid #f59e0b; padding-bottom: 12px; margin-bottom: 16px;">
+          <div style="font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #b45309;">Khmer LLM Pretraining Lab — Contact Desk</div>
+          <h2 style="margin: 6px 0 0; font-size: 18px; color: #0f172a;">${escapeHtmlText(categoryLabel)}</h2>
+        </div>
+        <table style="width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 16px;">
+          <tr><td style="padding: 6px 8px; color: #475569; width: 150px;"><strong>Reference ID:</strong></td><td style="padding: 6px 8px; font-family: monospace;">${escapeHtmlText(submission.id)}</td></tr>
+          <tr><td style="padding: 6px 8px; color: #475569;"><strong>Full Name:</strong></td><td style="padding: 6px 8px;">${escapeHtmlText(submission.name)}</td></tr>
+          <tr><td style="padding: 6px 8px; color: #475569;"><strong>Email:</strong></td><td style="padding: 6px 8px;"><a href="mailto:${escapeHtmlText(submission.email)}">${escapeHtmlText(submission.email)}</a></td></tr>
+          <tr><td style="padding: 6px 8px; color: #475569;"><strong>Organization:</strong></td><td style="padding: 6px 8px;">${escapeHtmlText(submission.organization || 'Not provided')}</td></tr>
+          <tr><td style="padding: 6px 8px; color: #475569;"><strong>Preferred Language:</strong></td><td style="padding: 6px 8px;">${escapeHtmlText(submission.preferredLang)}</td></tr>
+          <tr><td style="padding: 6px 8px; color: #475569;"><strong>Submitted At:</strong></td><td style="padding: 6px 8px; font-family: monospace;">${escapeHtmlText(submission.createdAt)}</td></tr>
+        </table>
+        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; font-size: 14px; line-height: 1.6; color: #1e293b;">
+          <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 8px;">Inquiry Message</div>
+          <div>${safeHtmlMessage}</div>
+        </div>
+      </div>
+    `;
+
+    const info = await transporter.sendMail({
+      from: `"Khmer LLM Lab Contact" <${smtp.user}>`,
+      to: smtp.recipient,
+      replyTo: `"${headerSafeName}" <${headerSafeEmail}>`,
+      subject,
+      text: textBody,
+      html: htmlBody
+    });
+
+    return res.status(201).json({
+      success: true,
+      emailSent: true,
+      emailStatus: 'sent',
+      recipient: smtp.recipient,
+      messageId: info.messageId,
+      submission
+    });
+  } catch (err: any) {
+    console.error('Google SMTP delivery error in /api/contact:', err?.code || err?.message || 'Unknown error');
+    return res.status(502).json({
+      success: false,
+      error: 'Unable to deliver your inquiry via Google SMTP right now. Please verify the server SMTP configuration or try again later.'
+    });
+  }
 });
 
 // Researcher LinkedIn photo proxy with 12-hour in-memory cache and website fallback

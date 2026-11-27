@@ -28,9 +28,12 @@ import {
 
 import { useLanguage } from '../contexts/LanguageContext';
 import { LossCurvesVisualizer } from './LossCurvesVisualizer';
+import { SimulatedLossScheduleChart } from './SimulatedLossScheduleChart';
 import { TrainingHyperparameterAdvisor } from './TrainingHyperparameterAdvisor';
 import { BatchSizeEfficiencyChart } from './BatchSizeEfficiencyChart';
 import { ComputeResourceEstimator } from './ComputeResourceEstimator';
+import { TrainingConsole } from './TrainingConsole';
+import { TrainingTimelineScrubber } from './TrainingTimelineScrubber';
 
 export type CheckpointModelId =
   | 'khmer_1_5b_spm32k'
@@ -389,6 +392,15 @@ export const TrainingDynamics: React.FC = () => {
 
       {/* Interactive Loss Curves Visualizer (1.5B vs 3B GQA + Upload CSV/JSON) */}
       <LossCurvesVisualizer />
+
+      {/* Interactive Training Timeline Scrubber (Warmup, Steady-State, Cosine Decay) */}
+      <TrainingTimelineScrubber selectedCheckpoint={selectedCheckpoint} />
+
+      {/* Live Simulated Training Operations Console */}
+      <TrainingConsole selectedCheckpoint={selectedCheckpoint} />
+
+      {/* D3 Simulated Loss vs. Warmup & Cosine Decay Stability Chart */}
+      <SimulatedLossScheduleChart selectedCheckpoint={selectedCheckpoint} />
 
       {/* Training Hyperparameter Advisor (Batch Size, LR Warmup, Weight Decay for 1.5B vs 3B GQA) */}
       <TrainingHyperparameterAdvisor selectedCheckpoint={selectedCheckpoint} />

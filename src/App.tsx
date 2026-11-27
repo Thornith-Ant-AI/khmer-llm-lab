@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { LanguageProvider, useLanguage } from './contexts/LanguageContext';
+import { FirebaseProvider } from './contexts/FirebaseContext';
 import { applyBilingualSeo, KHMER_LLM_SEO_SECTIONS } from './utils/seo';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { FooterVisitCounter } from './components/FooterVisitCounter';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
 import { DataPrioritizationMatrix } from './components/DataPrioritizationMatrix';
@@ -137,10 +140,13 @@ function AppContent() {
             </span>
           </div>
 
-          <div className="text-center text-xs text-slate-300 font-medium">
-            {tr('Powered by', 'ដំណើរការដោយ')}{' '}
-            <span className="font-semibold text-amber-400">Khmer LLM Lab</span>{' '}
-            <span className="text-slate-400">© 2026</span>
+          <div className="flex flex-col items-center justify-center gap-2.5 text-center text-xs text-slate-300 font-medium">
+            <div>
+              {tr('Powered by', 'ដំណើរការដោយ')}{' '}
+              <span className="font-semibold text-amber-400">Khmer LLM Lab</span>{' '}
+              <span className="text-slate-400">© 2026</span>
+            </div>
+            <FooterVisitCounter activeTab={activeTab} />
           </div>
 
           <div className="flex flex-wrap items-center justify-center lg:justify-end gap-3 text-[11px]">
@@ -172,7 +178,11 @@ function AppContent() {
 export default function App() {
   return (
     <LanguageProvider>
-      <AppContent />
+      <FirebaseProvider>
+        <ErrorBoundary>
+          <AppContent />
+        </ErrorBoundary>
+      </FirebaseProvider>
     </LanguageProvider>
   );
 }

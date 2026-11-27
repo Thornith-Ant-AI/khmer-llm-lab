@@ -35,6 +35,9 @@ export interface ContactSubmission {
   preferredLang: 'km' | 'en' | 'bilingual';
   message: string;
   createdAt: string;
+  emailSent?: boolean;
+  emailStatus?: 'sent' | 'smtp_not_configured';
+  recipient?: string;
 }
 
 const STORAGE_KEY = 'khmer_llm_contact_submissions';
@@ -162,7 +165,12 @@ export const ContactForm: React.FC = () => {
       let created: ContactSubmission;
       if (response.ok) {
         const result = await response.json();
-        created = result.submission;
+        created = {
+          ...result.submission,
+          emailSent: Boolean(result.emailSent),
+          emailStatus: result.emailStatus,
+          recipient: result.recipient || 'me@thornith.com'
+        };
       } else {
         const errData = await response.json().catch(() => ({}));
         throw new Error(errData.error || tr('Failed to submit inquiry.', 'មិនអាចបញ្ជូនសំណួរបានទេ។'));
@@ -578,25 +586,55 @@ export const ContactForm: React.FC = () => {
           {lastSubmitted && !formError && (
             <div
               role="status"
-              className={`p-3.5 rounded-xl bg-emerald-950/40 border border-emerald-800/60 text-xs text-emerald-200 flex items-start gap-2.5 ${
-                isKm ? 'font-khmer' : ''
-              }`}
+              className={`p-3.5 rounded-xl border text-xs flex items-start gap-2.5 ${
+                lastSubmitted.emailSent
+                  ? 'bg-emerald-950/40 border-emerald-800/60 text-emerald-200'
+                  : 'bg-amber-950/40 border-amber-700/60 text-amber-200'
+              } ${isKm ? 'font-khmer' : ''}`}
             >
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-              <div className="space-y-0.5">
-                <div className="font-semibold text-emerald-300">
-                  {tr('Inquiry recorded successfully', 'បានកត់ត្រាសំណួររបស់អ្នកដោយជោគជ័យ')}
+              {lastSubmitted.emailSent ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+              ) : (
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              )}
+              <div className="space-y-1">
+                <div
+                  className={`font-semibold ${
+                    lastSubmitted.emailSent ? 'text-emerald-300' : 'text-amber-300'
+                  }`}
+                >
+                  {lastSubmitted.emailSent
+                    ? tr(
+                        `Inquiry emailed via Google SMTP to ${lastSubmitted.recipient || 'me@thornith.com'}`,
+                        `បានផ្ញើសំណួរតាម Google SMTP ទៅកាន់ ${lastSubmitted.recipient || 'me@thornith.com'} ដោយជោគជ័យ`
+                      )
+                    : tr(
+                        'Inquiry recorded locally (Google SMTP not yet configured)',
+                        'បានកត់ត្រាសំណួរក្នុងកម្មវិធី (មិនទាន់បានកំណត់រចនាសម្ព័ន្ធ Google SMTP នៅឡើយទេ)'
+                      )}
                 </div>
-                <div className="text-emerald-200/80">
+                <div className={lastSubmitted.emailSent ? 'text-emerald-200/80' : 'text-amber-200/85'}>
                   {tr('Reference ID:', 'លេខយោង៖')}{' '}
                   <span className="font-mono text-white">{lastSubmitted.id}</span>
+                  {!lastSubmitted.emailSent && (
+                    <span className="block mt-1 text-[11px] text-amber-200/80">
+                      {tr(
+                        'Add GOOGLE_SMTP_USER and GOOGLE_SMTP_APP_PASSWORD in Settings -> Secrets to enable live SMTP delivery to me@thornith.com.',
+                        'សូមបន្ថែម GOOGLE_SMTP_USER និង GOOGLE_SMTP_APP_PASSWORD ក្នុង Settings -> Secrets ដើម្បីបើកដំណើរការផ្ញើអ៊ីមែលផ្ទាល់ទៅកាន់ me@thornith.com។'
+                      )}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
           )}
 
           {/* Submit Action */}
-          <div className="flex items-center justify-end pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <span className={`text-[11px] text-slate-400 font-mono ${isKm ? 'font-khmer' : ''}`}>
+              {tr('Delivered via Google SMTP to', 'ផ្ញើតាម Google SMTP ទៅកាន់')}{' '}
+              <span className="text-amber-300">me@thornith.com</span>
+            </span>
             <button
               type="submit"
               disabled={submitting}
@@ -736,8 +774,23 @@ export const ContactForm: React.FC = () => {
                     </span>
                   </div>
 
-                  <div className={`text-[11px] text-amber-400 font-medium ${isKm ? 'font-khmer' : ''}`}>
-                    {getCategoryLabel(item.category)}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className={`text-[11px] text-amber-400 font-medium ${isKm ? 'font-khmer' : ''}`}>
+                      {getCategoryLabel(item.category)}
+                    </div>
+                    {item.emailSent !== undefined && (
+                      <span
+                        className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
+                          item.emailSent
+                            ? 'text-emerald-300 border-emerald-800/70 bg-emerald-950/30'
+                            : 'text-amber-300 border-amber-800/70 bg-amber-950/30'
+                        }`}
+                      >
+                        {item.emailSent
+                          ? tr('SMTP Sent', 'បានផ្ញើ SMTP')
+                          : tr('Local Only', 'ក្នុងកម្មវិធីប៉ុណ្ណោះ')}
+                      </span>
+                    )}
                   </div>
 
                   <p className="text-slate-300 font-khmer leading-relaxed whitespace-pre-line">

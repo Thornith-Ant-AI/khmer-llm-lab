@@ -195,9 +195,22 @@ function classifyToken(
 
 export interface TokenizerSandboxProps {
   externalText?: string;
+  onTextChange?: (nextText: string) => void;
 }
 
-export const TokenizerSandbox: React.FC<TokenizerSandboxProps> = ({ externalText }) => {
+interface WordSegmentBreakdown {
+  index: number;
+  wordText: string;
+  pieces: SandboxToken[];
+  tokenCount: number;
+  charCount: number;
+  isCompoundMerged: boolean;
+}
+
+export const TokenizerSandbox: React.FC<TokenizerSandboxProps> = ({
+  externalText,
+  onTextChange
+}) => {
   const { language, isKm, tr } = useLanguage();
   const [rawText, setRawText] = useState<string>(
     externalText && externalText.trim().length > 0 ? externalText : SANDBOX_PRESETS[0].text
@@ -207,6 +220,20 @@ export const TokenizerSandbox: React.FC<TokenizerSandboxProps> = ({ externalText
   const [showWhitespaceGlyph, setShowWhitespaceGlyph] = useState<boolean>(true);
   const [selectedTokenIdx, setSelectedTokenIdx] = useState<number | null>(0);
   const [copiedTokens, setCopiedTokens] = useState<boolean>(false);
+
+  React.useEffect(() => {
+    if (externalText !== undefined && externalText !== rawText) {
+      setRawText(externalText);
+    }
+  }, [externalText]);
+
+  const updateText = (next: string) => {
+    setRawText(next);
+    setSelectedTokenIdx(next ? 0 : null);
+    if (onTextChange) {
+      onTextChange(next);
+    }
+  };
 
   const analysis = useMemo<SandboxAnalysis>(() => {
     const trimmed = rawText;
@@ -319,6 +346,60 @@ export const TokenizerSandbox: React.FC<TokenizerSandboxProps> = ({ externalText
       orthographyIssues: orthography.issues
     };
   }, [rawText, modelType, vocabTier, language, tr]);
+
+  const wordSegments = useMemo<WordSegmentBreakdown[]>(() => {
+    const tokens = analysis.tokens;
+    if (tokens.length === 0) return [];
+
+    const segments: WordSegmentBreakdown[] = [];
+    let currentPieces: SandboxToken[] = [];
+
+    const flush = () => {
+      if (currentPieces.length === 0) return;
+      const wordText = currentPieces.map((p) => p.token).join('');
+      if (wordText.trim().length > 0) {
+        segments.push({
+          index: segments.length + 1,
+          wordText,
+          pieces: currentPieces,
+          tokenCount: currentPieces.length,
+          charCount: wordText.length,
+          isCompoundMerged:
+            currentPieces.length === 1 && currentPieces[0].kind === 'compound'
+        });
+      }
+      currentPieces = [];
+    };
+
+    for (const tok of tokens) {
+      if (tok.kind === 'punctuation') {
+        flush();
+        continue;
+      }
+
+      // Compound BPE tokens stand as complete merged words; group remaining short syllables in 2-3 cluster lexical spans
+      if (tok.kind === 'compound') {
+        flush();
+        segments.push({
+          index: segments.length + 1,
+          wordText: tok.token,
+          pieces: [tok],
+          tokenCount: 1,
+          charCount: tok.token.length,
+          isCompoundMerged: true
+        });
+      } else {
+        currentPieces.push(tok);
+        const combinedChars = currentPieces.reduce((acc, p) => acc + p.token.length, 0);
+        if (currentPieces.length >= 2 && combinedChars >= 6) {
+          flush();
+        }
+      }
+    }
+    flush();
+
+    return segments;
+  }, [analysis.tokens]);
 
   const activeToken =
     selectedTokenIdx !== null && analysis.tokens[selectedTokenIdx]
@@ -439,10 +520,7 @@ export const TokenizerSandbox: React.FC<TokenizerSandboxProps> = ({ externalText
                 <button
                   key={preset.id}
                   type="button"
-                  onClick={() => {
-                    setRawText(preset.text);
-                    setSelectedTokenIdx(0);
-                  }}
+                  onClick={() => updateText(preset.text)}
                   className={`px-2.5 py-1 rounded-lg text-[11px] border transition-colors whitespace-nowrap shrink-0 ${
                     isKm ? 'font-khmer' : 'font-mono'
                   } ${
@@ -459,10 +537,7 @@ export const TokenizerSandbox: React.FC<TokenizerSandboxProps> = ({ externalText
             {rawText && (
               <button
                 type="button"
-                onClick={() => {
-                  setRawText('');
-                  setSelectedTokenIdx(null);
-                }}
+                onClick={() => updateText('')}
                 className={`px-2 py-1 rounded-md text-[11px] text-slate-400 hover:text-white flex items-center gap-1 whitespace-nowrap shrink-0 ${
                   isKm ? 'font-khmer' : 'font-mono'
                 }`}
@@ -476,10 +551,7 @@ export const TokenizerSandbox: React.FC<TokenizerSandboxProps> = ({ externalText
           <textarea
             rows={4}
             value={rawText}
-            onChange={(e) => {
-              setRawText(e.target.value);
-              setSelectedTokenIdx(0);
-            }}
+            onChange={(e) => updateText(e.target.value)}
             aria-label={tr('Raw Khmer text input for SentencePiece sandbox', 'បញ្ចូលអត្ថបទខ្មែរសម្រាប់ប្រអប់សាកល្បង SentencePiece')}
             placeholder={tr(
               'Type or paste raw Khmer script here to observe SentencePiece subword fragmentation...',
@@ -576,6 +648,70 @@ export const TokenizerSandbox: React.FC<TokenizerSandboxProps> = ({ externalText
             >
               {showWhitespaceGlyph ? tr('▁ Visible', 'បង្ហាញ ▁') : tr('Hidden', 'លាក់')}
             </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Total Tokens Generated vs. Characters Direct Gauge */}
+      <div className="p-4 rounded-xl border border-slate-800 bg-slate-950/75 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className={`text-xs font-semibold text-white flex items-center gap-2 ${isKm ? 'font-khmer' : 'font-mono'}`}>
+            <span>{tr('TOKENS GENERATED VS. CHARACTER COUNT', 'ចំនួនថូខិនដែលបានបង្កើត ធៀបនឹង ចំនួនតួអក្សរ')}</span>
+          </div>
+          <div className="flex items-center gap-3 text-xs font-mono tabular-nums">
+            <span className="text-emerald-400 font-bold">
+              {analysis.spmTokenCount} {tr('tokens', 'ថូខិន')}
+            </span>
+            <span className="text-slate-600">vs.</span>
+            <span className="text-cyan-300 font-bold">
+              {analysis.charCount} {tr('characters', 'តួអក្សរ')}
+            </span>
+            <span className="text-slate-600">·</span>
+            <span className="text-amber-300 font-bold">
+              {analysis.charCount > 0
+                ? `${Math.round(((analysis.charCount - analysis.spmTokenCount) / analysis.charCount) * 100)}% ${tr('shorter sequence', 'លំដាប់ខ្លីជាង')}`
+                : '0%'}
+            </span>
+          </div>
+        </div>
+
+        <div className="space-y-2 text-[11px] font-mono tabular-nums">
+          <div className="space-y-1">
+            <div className="flex justify-between text-slate-400">
+              <span>{tr('Khmer SentencePiece BPE Tokens', 'ថូខិន Khmer SentencePiece BPE')}</span>
+              <span className="text-emerald-300 font-bold">{analysis.spmTokenCount}</span>
+            </div>
+            <div className="h-2 w-full rounded-full bg-slate-900 overflow-hidden">
+              <div
+                className="h-full bg-emerald-400 transition-all duration-200"
+                style={{
+                  width: `${
+                    Math.max(analysis.charCount, analysis.spmTokenCount, 1) > 0
+                      ? Math.min(100, (analysis.spmTokenCount / Math.max(analysis.charCount, analysis.spmTokenCount, 1)) * 100)
+                      : 0
+                  }%`
+                }}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex justify-between text-slate-400">
+              <span>{tr('Raw Input Characters (Unicode Codepoints)', 'ចំនួនតួអក្សរដើម (Unicode)')}</span>
+              <span className="text-cyan-300 font-bold">{analysis.charCount}</span>
+            </div>
+            <div className="h-2 w-full rounded-full bg-slate-900 overflow-hidden">
+              <div
+                className="h-full bg-cyan-400 transition-all duration-200"
+                style={{
+                  width: `${
+                    Math.max(analysis.charCount, analysis.spmTokenCount, 1) > 0
+                      ? Math.min(100, (analysis.charCount / Math.max(analysis.charCount, analysis.spmTokenCount, 1)) * 100)
+                      : 0
+                  }%`
+                }}
+              />
+            </div>
           </div>
         </div>
       </div>
@@ -730,6 +866,68 @@ export const TokenizerSandbox: React.FC<TokenizerSandboxProps> = ({ externalText
           </div>
         )}
       </div>
+
+      {/* Live Word-by-Word BPE Segmentation Breakdown */}
+      {wordSegments.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className={`text-xs font-semibold text-white uppercase tracking-wider ${isKm ? 'font-khmer' : 'font-mono'}`}>
+              {tr(
+                'WORD-BY-WORD BPE SEGMENTATION BREAKDOWN',
+                'ការវិភាគការបំបែកពាក្យតាម BPE មួយពាក្យម្តងៗ'
+              )}
+            </h4>
+            <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+              {wordSegments.length} {tr('lexical spans', 'កង់ពាក្យ')}
+            </span>
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/90">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-900/80 text-slate-400 font-mono text-[11px] border-b border-slate-800">
+                <tr>
+                  <th className="py-2.5 px-3.5">{tr('#', '#')}</th>
+                  <th className="py-2.5 px-3.5">{tr('Khmer Word / Segment', 'ពាក្យ / កង់អត្ថបទខ្មែរ')}</th>
+                  <th className="py-2.5 px-3.5">{tr('SentencePiece Subword Splits', 'បំណែកអនុពាក្យ SentencePiece')}</th>
+                  <th className="py-2.5 px-3.5 text-right">{tr('Tokens vs. Chars', 'ថូខិន ធៀប តួអក្សរ')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/70">
+                {wordSegments.map((seg) => (
+                  <tr key={seg.index} className="hover:bg-slate-900/50 transition-colors">
+                    <td className="py-2.5 px-3.5 font-mono text-slate-500 tabular-nums">
+                      {seg.index}
+                    </td>
+                    <td className="py-2.5 px-3.5 font-khmer text-sm text-white">
+                      {seg.wordText}
+                    </td>
+                    <td className="py-2.5 px-3.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {seg.pieces.map((p, pIdx) => (
+                          <span
+                            key={`${p.id}-${pIdx}`}
+                            className={`px-2 py-0.5 rounded border text-xs font-khmer ${getTokenStyle(
+                              p.kind,
+                              false
+                            )}`}
+                          >
+                            {showWhitespaceGlyph ? p.displayPiece : p.token}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-3.5 text-right font-mono tabular-nums whitespace-nowrap">
+                      <span className="text-emerald-400 font-bold">{seg.tokenCount} tok</span>
+                      <span className="text-slate-600"> / </span>
+                      <span className="text-cyan-300">{seg.charCount} ch</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Compression Ratio Feedback Banner */}
       <div

@@ -12,6 +12,15 @@ import { HardwareBenchmarkAnalysis } from './HardwareBenchmarkAnalysis';
 import { HardwareBenchmark } from './HardwareBenchmark';
 import { CloudCostEstimator } from './CloudCostEstimator';
 import { InfrastructureCostEstimator } from './InfrastructureCostEstimator';
+import { GpuBenchmarkingSimulator } from './GpuBenchmarkingSimulator';
+import { HardwareEfficiencyHeatmap } from './HardwareEfficiencyHeatmap';
+import { CostPerTokenComparisonChart } from './CostPerTokenComparisonChart';
+import { MemorySensitivityAnalysis } from './MemorySensitivityAnalysis';
+import { GpuTflopsPerDollarChart } from './GpuTflopsPerDollarChart';
+import {
+  HardwareProfilePersistenceBar,
+  ACTIVE_CONFIG_STORAGE_KEY
+} from './HardwareProfilePersistenceBar';
 import {
   Cpu,
   DollarSign,
@@ -29,7 +38,10 @@ import {
   Activity,
   Gauge,
   TrendingUp,
-  Calculator
+  Calculator,
+  Flame,
+  BarChart3,
+  SlidersHorizontal
 } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 
@@ -40,26 +52,94 @@ interface ToastNotice {
   message: string;
 }
 
+const DEFAULT_SCALING_CONFIG: ScalingConfig = {
+  modelParamsB: 1.5,
+  targetTokensB: 45,
+  seqLength: 4096,
+  vocabSize: 32000,
+  gpuType: 'gcp_tpu_v4_16',
+  gpuCount: 16,
+  mfuEstimate: 0.38,
+  pricingModel: 'on_demand',
+  precision: 'bf16',
+  storageOverheadPercent: 6,
+  regionId: 'gcp_us_central1'
+};
+
+function sanitizeScalingConfig(raw: unknown): ScalingConfig {
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_SCALING_CONFIG };
+  }
+  const obj = raw as Partial<ScalingConfig>;
+  const validPrecisions: ComputePrecision[] = ['fp16', 'bf16', 'int8'];
+  const validPricing: PricingModel[] = ['on_demand', 'spot', 'reserved_1yr'];
+
+  return {
+    modelParamsB:
+      typeof obj.modelParamsB === 'number' && Number.isFinite(obj.modelParamsB) && obj.modelParamsB > 0
+        ? obj.modelParamsB
+        : DEFAULT_SCALING_CONFIG.modelParamsB,
+    targetTokensB:
+      typeof obj.targetTokensB === 'number' && Number.isFinite(obj.targetTokensB) && obj.targetTokensB > 0
+        ? obj.targetTokensB
+        : DEFAULT_SCALING_CONFIG.targetTokensB,
+    seqLength:
+      typeof obj.seqLength === 'number' && Number.isFinite(obj.seqLength) && obj.seqLength >= 512
+        ? obj.seqLength
+        : DEFAULT_SCALING_CONFIG.seqLength,
+    vocabSize:
+      typeof obj.vocabSize === 'number' && Number.isFinite(obj.vocabSize) && obj.vocabSize >= 1000
+        ? obj.vocabSize
+        : DEFAULT_SCALING_CONFIG.vocabSize,
+    gpuType:
+      typeof obj.gpuType === 'string' && obj.gpuType in CLOUD_INSTANCES
+        ? obj.gpuType
+        : DEFAULT_SCALING_CONFIG.gpuType,
+    gpuCount:
+      typeof obj.gpuCount === 'number' && Number.isFinite(obj.gpuCount) && obj.gpuCount >= 1
+        ? Math.round(obj.gpuCount)
+        : DEFAULT_SCALING_CONFIG.gpuCount,
+    mfuEstimate:
+      typeof obj.mfuEstimate === 'number' && Number.isFinite(obj.mfuEstimate) && obj.mfuEstimate > 0 && obj.mfuEstimate <= 0.8
+        ? obj.mfuEstimate
+        : DEFAULT_SCALING_CONFIG.mfuEstimate,
+    pricingModel:
+      obj.pricingModel && validPricing.includes(obj.pricingModel)
+        ? obj.pricingModel
+        : DEFAULT_SCALING_CONFIG.pricingModel,
+    precision:
+      obj.precision && validPrecisions.includes(obj.precision)
+        ? obj.precision
+        : DEFAULT_SCALING_CONFIG.precision,
+    storageOverheadPercent:
+      typeof obj.storageOverheadPercent === 'number' && Number.isFinite(obj.storageOverheadPercent) && obj.storageOverheadPercent >= 0
+        ? obj.storageOverheadPercent
+        : DEFAULT_SCALING_CONFIG.storageOverheadPercent,
+    regionId:
+      typeof obj.regionId === 'string' && obj.regionId.length > 0
+        ? obj.regionId
+        : DEFAULT_SCALING_CONFIG.regionId
+  };
+}
+
+function loadActiveConfigFromStorage(): ScalingConfig {
+  try {
+    const raw = localStorage.getItem(ACTIVE_CONFIG_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_SCALING_CONFIG };
+    return sanitizeScalingConfig(JSON.parse(raw));
+  } catch {
+    return { ...DEFAULT_SCALING_CONFIG };
+  }
+}
+
 export const ScalingCalculator: React.FC = () => {
   const { isKm, tr } = useLanguage();
-  const [config, setConfig] = useState<ScalingConfig>({
-    modelParamsB: 1.5,
-    targetTokensB: 45,
-    seqLength: 4096,
-    vocabSize: 32000,
-    gpuType: 'gcp_tpu_v4_16',
-    gpuCount: 16,
-    mfuEstimate: 0.38,
-    pricingModel: 'on_demand',
-    precision: 'bf16',
-    storageOverheadPercent: 6,
-    regionId: 'gcp_us_central1'
-  });
+  const [config, setConfig] = useState<ScalingConfig>(() => loadActiveConfigFromStorage());
 
   // Toast notification state
   const [toast, setToast] = useState<ToastNotice | null>(null);
   const [viewMode, setViewMode] = useState<
-    'all' | 'hardware_benchmark' | 'infra_cost' | 'monitoring' | 'cost_projection' | 'gpu_benchmarks' | 'hardware_analysis'
+    'all' | 'hardware_benchmark' | 'gpu_simulator' | 'efficiency_heatmap' | 'tflops_per_dollar' | 'cost_per_token' | 'sensitivity' | 'infra_cost' | 'monitoring' | 'cost_projection' | 'gpu_benchmarks' | 'hardware_analysis'
   >('all');
 
   // Validation errors map
@@ -164,20 +244,23 @@ export const ScalingCalculator: React.FC = () => {
     }
   }, [toast]);
 
+  // Auto-persist valid active configuration to browser storage
+  useEffect(() => {
+    if (!validation.isValid) return;
+    try {
+      localStorage.setItem(ACTIVE_CONFIG_STORAGE_KEY, JSON.stringify(config));
+    } catch {
+      // Ignore storage quota or restricted iframe errors
+    }
+  }, [config, validation.isValid]);
+
   const handleResetDefaults = () => {
-    setConfig({
-      modelParamsB: 1.5,
-      targetTokensB: 45,
-      seqLength: 4096,
-      vocabSize: 32000,
-      gpuType: 'gcp_tpu_v4_16',
-      gpuCount: 16,
-      mfuEstimate: 0.38,
-      pricingModel: 'on_demand',
-      precision: 'bf16',
-      storageOverheadPercent: 6,
-      regionId: 'gcp_us_central1'
-    });
+    try {
+      localStorage.removeItem(ACTIVE_CONFIG_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    setConfig({ ...DEFAULT_SCALING_CONFIG });
     setToast({
       id: Date.now().toString(),
       type: 'info',
@@ -186,6 +269,21 @@ export const ScalingCalculator: React.FC = () => {
         'Restored optimal Khmer Foundation baseline: 1.5B parameters on 45B tokens (16x TPU v4).',
         'បានស្ដារមូលដ្ឋាន Khmer Foundation ដ៏ល្អបំផុត៖ 1.5B ប៉ារ៉ាម៉ែត្រ លើ 45B ថូខិន (16x TPU v4)។'
       )
+    });
+  };
+
+  const handleLoadSavedProfile = (loadedConfig: ScalingConfig, profileName?: string) => {
+    const sanitized = sanitizeScalingConfig(loadedConfig);
+    setConfig(sanitized);
+    setToast({
+      id: Date.now().toString(),
+      type: 'info',
+      title: tr('Saved Profile Loaded', 'បានផ្ទុកទម្រង់ផ្នែករឹង'),
+      message: profileName
+        ? isKm
+          ? `បានផ្ទុក "${profileName}" (${sanitized.modelParamsB}B · ${sanitized.gpuCount}× ${sanitized.gpuType})។`
+          : `Loaded "${profileName}" (${sanitized.modelParamsB}B · ${sanitized.gpuCount}× ${sanitized.gpuType}).`
+        : tr('Restored saved hardware configuration profile.', 'បានស្ដារទម្រង់ផ្នែករឹងដែលបានរក្សាទុក។')
     });
   };
 
@@ -415,6 +513,66 @@ export const ScalingCalculator: React.FC = () => {
           </button>
 
           <button
+            onClick={() => setViewMode('gpu_simulator')}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-mono font-medium transition-colors whitespace-nowrap shrink-0 ${
+              viewMode === 'gpu_simulator'
+                ? 'bg-amber-400 text-slate-950 font-bold shadow-sm'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <Gauge className="w-3.5 h-3.5" />
+            <span>{tr('GPU Benchmarking Simulator', 'កម្មវិធីពិសោធន៍ GPU (tokens/s)')}</span>
+          </button>
+
+          <button
+            onClick={() => setViewMode('efficiency_heatmap')}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-mono font-medium transition-colors whitespace-nowrap shrink-0 ${
+              viewMode === 'efficiency_heatmap'
+                ? 'bg-amber-400 text-slate-950 font-bold shadow-sm'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <Flame className="w-3.5 h-3.5" />
+            <span>{tr('Hardware Efficiency Heatmap (D3)', 'ផែនទីកំដៅប្រសិទ្ធភាព (D3)')}</span>
+          </button>
+
+          <button
+            onClick={() => setViewMode('tflops_per_dollar')}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-mono font-medium transition-colors whitespace-nowrap shrink-0 ${
+              viewMode === 'tflops_per_dollar'
+                ? 'bg-amber-400 text-slate-950 font-bold shadow-sm'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <Cpu className="w-3.5 h-3.5" />
+            <span>{tr('TFLOPS/$ Efficiency (D3)', 'ប្រសិទ្ធភាព TFLOPS/$ (D3)')}</span>
+          </button>
+
+          <button
+            onClick={() => setViewMode('cost_per_token')}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-mono font-medium transition-colors whitespace-nowrap shrink-0 ${
+              viewMode === 'cost_per_token'
+                ? 'bg-emerald-400 text-slate-950 font-bold shadow-sm'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <BarChart3 className="w-3.5 h-3.5" />
+            <span>{tr('Cost-per-Token Gap (D3)', 'គម្លាតថ្លៃក្នុងមួយថូខិន (D3)')}</span>
+          </button>
+
+          <button
+            onClick={() => setViewMode('sensitivity')}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-mono font-medium transition-colors whitespace-nowrap shrink-0 ${
+              viewMode === 'sensitivity'
+                ? 'bg-cyan-400 text-slate-950 font-bold shadow-sm'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>{tr('Sensitivity Analysis', 'វិភាគភាពរសើប VRAM')}</span>
+          </button>
+
+          <button
             onClick={() => setViewMode('infra_cost')}
             className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-mono font-medium transition-colors whitespace-nowrap shrink-0 ${
               viewMode === 'infra_cost'
@@ -429,6 +587,11 @@ export const ScalingCalculator: React.FC = () => {
 
         <div className="text-xs text-slate-500 font-mono">
           {viewMode === 'hardware_benchmark' && tr('Recommends A100/H100 GPU clusters aligned to model scale and calculated training duration', 'ណែនាំចង្កោម GPU A100/H100 សមស្របតាមទំហំម៉ូដែល និងរយៈពេលបង្វឹកដែលបានគណនា')}
+          {viewMode === 'gpu_simulator' && tr('Predicts real training throughput (tokens/sec) across A100/H100/TPU v4 based on GQA architecture parameters', 'ព្យាករណ៍ល្បឿនបង្វឹកពិត (tokens/វិនាទី) លើ A100/H100/TPU v4 តាមប៉ារ៉ាម៉ែត្រ GQA')}
+          {viewMode === 'efficiency_heatmap' && tr('D3 heatmap comparing training time vs. total budget across A100, H100, and B200 cloud clusters', 'ផែនទីកំដៅ D3 ប្រៀបធៀបពេលវេលា និងថវិកា A100, H100 និង B200')}
+          {viewMode === 'tflops_per_dollar' && tr('D3 comparison of effective TFLOPS per dollar across A100, H100, and B200 clusters for Khmer transformer architectures', 'ក្រាហ្វ D3 ប្រៀបធៀប TFLOPS ក្នុង ១ ដុល្លាររវាងចង្កោម A100, H100 និង B200 សម្រាប់ស្ថាបត្យកម្មខ្មែរ')}
+          {viewMode === 'cost_per_token' && tr('D3 comparative bar chart contrasting local H100 CapEx clusters against cloud-provider Spot instances', 'តារាង D3 ប្រៀបធៀបថ្លៃក្នុងមួយថូខិនរវាងចង្កោម H100 ផ្ទាល់ខ្លួន និង Cloud Spot')}
+          {viewMode === 'sensitivity' && tr('Simulates GQA KV head count & hidden dimension sweeps against per-GPU FSDP/activation VRAM headroom', 'ក្លែងធ្វើការប្រែប្រួលចំនួនក្បាល GQA និងទំហំ Hidden Layer ធៀបនឹងដែនកំណត់ VRAM')}
           {viewMode === 'gpu_benchmarks' && tr('Performance benchmarks across H100 vs A100 vs TPU v4 across 0.5B to 13B scales', 'ការវាស់ស្ទង់សមត្ថភាព H100 ធៀប A100 ធៀប TPU v4 ពីទំហំ 0.5B ដល់ 13B')}
           {viewMode === 'hardware_analysis' && tr('Historical GPU utilization efficiency across transformer architectures & compute budget optimizer', 'ប្រសិទ្ធភាពប្រើប្រាស់ GPU ប្រវត្តិសាស្ត្រតាមស្ថាបត្យកម្ម Transformer និងការជ្រើសរើសផ្នែករឹងតាមថវិកា')}
           {viewMode === 'monitoring' && tr('Simulates live thermals, VRAM high-water marks, and tensor core TFLOPS', 'ក្លែងធ្វើសីតុណ្ហភាពផ្ទាល់ កម្រិត VRAM និង TFLOPS នៃស្នូល Tensor')}
@@ -437,6 +600,14 @@ export const ScalingCalculator: React.FC = () => {
           {viewMode === 'all' && tr('End-to-end HPC pretraining telemetry & financial planner', 'ប្រព័ន្ធតាមដានការបង្វឹក HPC និងផែនការហិរញ្ញវត្ថុពេញលេញ')}
         </div>
       </div>
+
+      {/* Browser LocalStorage Profile Persistence */}
+      <HardwareProfilePersistenceBar
+        currentConfig={config}
+        isValid={validation.isValid}
+        onLoadConfig={handleLoadSavedProfile}
+        onResetDefaults={handleResetDefaults}
+      />
 
       {/* Primary Parameters Deck with Interactive Inputs and Inline Validation */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 p-5 rounded-2xl border border-slate-800 bg-slate-900/60">
@@ -845,6 +1016,61 @@ export const ScalingCalculator: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Interactive GPU Benchmarking Simulator (GQA Throughput Predictor in tokens/sec) */}
+      {(viewMode === 'all' || viewMode === 'gpu_simulator') && (
+        <GpuBenchmarkingSimulator
+          modelParamsB={safeConfig.modelParamsB}
+          targetTokensB={safeConfig.targetTokensB}
+          seqLength={safeConfig.seqLength}
+          gpuCount={safeConfig.gpuCount}
+          precision={activePrecision}
+          onApplyHardware={handleApplyPreset}
+        />
+      )}
+
+      {/* D3 Hardware Efficiency Heatmap (Training Time vs Cost for A100, H100, B200) */}
+      {(viewMode === 'all' || viewMode === 'efficiency_heatmap') && (
+        <HardwareEfficiencyHeatmap
+          modelParamsB={safeConfig.modelParamsB}
+          targetTokensB={safeConfig.targetTokensB}
+          precision={activePrecision}
+          pricingModel={config.pricingModel || 'on_demand'}
+          storageOverheadPercent={config.storageOverheadPercent ?? 6}
+          onApplyCluster={handleApplyPreset}
+        />
+      )}
+
+      {/* D3 GPU Generation TFLOPS-per-Dollar Efficiency Chart (A100 vs H100 vs B200) */}
+      {(viewMode === 'all' || viewMode === 'tflops_per_dollar') && (
+        <GpuTflopsPerDollarChart
+          defaultParamsB={safeConfig.modelParamsB}
+          defaultGpuCount={safeConfig.gpuCount}
+          defaultPrecision={activePrecision}
+          defaultPricingModel={config.pricingModel || 'on_demand'}
+        />
+      )}
+
+      {/* D3 Cost-per-Token Efficiency Gap Bar Chart (Local H100 Clusters vs Cloud Spot Instances) */}
+      {(viewMode === 'all' || viewMode === 'cost_per_token' || viewMode === 'cost_projection') && (
+        <CostPerTokenComparisonChart
+          modelParamsB={safeConfig.modelParamsB}
+          targetTokensB={safeConfig.targetTokensB}
+          precision={activePrecision}
+          gpuCount={safeConfig.gpuCount}
+        />
+      )}
+
+      {/* Architectural Sensitivity Analysis (GQA Head Count & Hidden Dimension Memory Impact) */}
+      {(viewMode === 'all' || viewMode === 'sensitivity' || viewMode === 'gpu_simulator') && (
+        <MemorySensitivityAnalysis
+          modelParamsB={safeConfig.modelParamsB}
+          seqLength={safeConfig.seqLength}
+          gpuCount={safeConfig.gpuCount}
+          precision={activePrecision}
+          vramPerGpuGB={Math.round(selectedInstance.vramTotalGB / selectedInstance.acceleratorCount)}
+        />
       )}
 
       {/* A100 & H100 GPU Cluster Recommendation Hardware Benchmark */}

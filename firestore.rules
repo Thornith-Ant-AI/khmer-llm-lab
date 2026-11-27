@@ -65,6 +65,26 @@ service cloud.firestore {
       && data.visitedAt == request.time;
     }
 
+    function isValidSiteCounter(data) {
+      return data.keys().hasAll([
+        'counterId',
+        'totalVisits',
+        'lastSection',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'counterId',
+        'totalVisits',
+        'lastSection',
+        'updatedAt'
+      ])
+      && isValidId(data.counterId)
+      && data.counterId == 'website'
+      && data.totalVisits is int && data.totalVisits >= 1
+      && data.lastSection is string && data.lastSection.size() >= 1 && data.lastSection.size() <= 64
+      && data.updatedAt == request.time;
+    }
+
     match /website_visits/{visitId} {
       allow get: if isEmailVerified()
         && isValidId(visitId)
@@ -76,9 +96,34 @@ service cloud.firestore {
       allow create: if isEmailVerified()
         && isValidId(visitId)
         && isValidWebsiteVisit(incoming())
-        && incoming().visitId == visitId;
+        && incoming().visitId == visitId
+        && existsAfter(/databases/$(database)/documents/site_counters/website);
 
       allow update, delete: if false;
+    }
+
+    match /site_counters/{counterId} {
+      // Public non-PII aggregate counter read for the website footer
+      allow get: if isValidId(counterId) && counterId == 'website';
+
+      allow list: if false;
+
+      allow create: if isEmailVerified()
+        && isValidId(counterId)
+        && counterId == 'website'
+        && isValidSiteCounter(incoming())
+        && incoming().counterId == counterId
+        && incoming().totalVisits == 1;
+
+      allow update: if isEmailVerified()
+        && isValidId(counterId)
+        && counterId == 'website'
+        && isValidSiteCounter(incoming())
+        && incoming().counterId == existing().counterId
+        && incoming().totalVisits == existing().totalVisits + 1
+        && incoming().diff(existing()).affectedKeys().hasOnly(['totalVisits', 'lastSection', 'updatedAt']);
+
+      allow delete: if false;
     }
   }
 }

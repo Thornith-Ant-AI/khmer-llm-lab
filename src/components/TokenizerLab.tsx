@@ -9,6 +9,8 @@ import { TokenDistributionChart } from './TokenDistributionChart';
 import { RegisterHeatmapChart } from './RegisterHeatmapChart';
 import { SyllableEfficiencyChart } from './SyllableEfficiencyChart';
 import { TokenToCharRatioChart } from './TokenToCharRatioChart';
+import { CompressionAnalysisChart } from './CompressionAnalysisChart';
+import { VocabularyGrowthChart } from './VocabularyGrowthChart';
 import { TokenizerSplitView } from './TokenizerSplitView';
 import { TokenizerSandbox } from './TokenizerSandbox';
 import { TokenizerComparison } from './TokenizerComparison';
@@ -21,19 +23,21 @@ import {
   Check,
   Columns2,
   BarChart2,
+  BarChart3,
   Grid3x3,
   Layers,
   ArrowRight,
   Activity,
   TrendingDown,
   FlaskConical,
-  Scale
+  Scale,
+  TrendingUp
 } from 'lucide-react';
 
 export const TokenizerLab: React.FC = () => {
   const { language, isKm, tr } = useLanguage();
   const [inputText, setInputText] = useState<string>(SAMPLE_KHMER_PHRASES[0].text);
-  const [viewMode, setViewMode] = useState<'split' | 'comparison' | 'sandbox' | 'vocab_helper' | 'distribution' | 'heatmap' | 'syllable_efficiency' | 'token_char_ratio' | 'all'>('split');
+  const [viewMode, setViewMode] = useState<'split' | 'comparison' | 'sandbox' | 'vocab_helper' | 'distribution' | 'compression' | 'vocab_growth' | 'heatmap' | 'syllable_efficiency' | 'token_char_ratio' | 'all'>('sandbox');
 
   const result = compareTokenizers(inputText);
   const orthography = analyzeOrthography(inputText, language);
@@ -253,7 +257,7 @@ export const TokenizerLab: React.FC = () => {
 
           <button
             onClick={() => setViewMode('distribution')}
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-mono font-medium transition-colors ${
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-mono font-medium transition-colors whitespace-nowrap shrink-0 ${
               viewMode === 'distribution'
                 ? 'bg-amber-400 text-slate-950 shadow-sm'
                 : 'text-slate-400 hover:text-white'
@@ -261,6 +265,30 @@ export const TokenizerLab: React.FC = () => {
           >
             <BarChart2 className="w-3.5 h-3.5" />
             <span>{tr('Distribution (D3)', 'របាយថូខិន (D3)')}</span>
+          </button>
+
+          <button
+            onClick={() => setViewMode('compression')}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-mono font-medium transition-colors whitespace-nowrap shrink-0 ${
+              viewMode === 'compression'
+                ? 'bg-emerald-400 text-slate-950 font-bold shadow-sm'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <BarChart3 className="w-3.5 h-3.5" />
+            <span>{tr('Compression Analysis (D3)', 'វិភាគការបង្រួម TPC (D3)')}</span>
+          </button>
+
+          <button
+            onClick={() => setViewMode('vocab_growth')}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-mono font-medium transition-colors whitespace-nowrap shrink-0 ${
+              viewMode === 'vocab_growth'
+                ? 'bg-emerald-400 text-slate-950 font-bold shadow-sm'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <TrendingUp className="w-3.5 h-3.5" />
+            <span>{tr('Vocab Growth (D3)', 'កំណើនវាក្យសព្ទ (D3)')}</span>
           </button>
 
           <button
@@ -318,6 +346,8 @@ export const TokenizerLab: React.FC = () => {
           {viewMode === 'sandbox' && tr('Interactive SentencePiece subword fragmentation & live compression diagnostics', 'ប្រអប់សាកល្បងបំបែកអនុពាក្យ SentencePiece និងការវាយតម្លៃសមាមាត្របង្រួមផ្ទាល់')}
           {viewMode === 'vocab_helper' && tr('Recommends high-impact Coeng ligatures and subword additions to SentencePiece', 'ណែនាំជើងព្យញ្ជនៈ និងបំណែកពាក្យសំខាន់ៗសម្រាប់បន្ថែមក្នុង SentencePiece')}
           {viewMode === 'distribution' && tr('D3.js token granularity and subword compression spectrum', 'វិសាលគមទំហំថូខិន និងការបង្រួមបំណែកពាក្យតាម D3.js')}
+          {viewMode === 'compression' && tr('D3.js comparative TPC (tokens-per-character) histogram across multilingual & Khmer SentencePiece BPE', 'ក្រាហ្វរបាយ D3.js ប្រៀបធៀបសមាមាត្រ TPC (ថូខិន/តួអក្សរ) រវាងម៉ូដែលស្តង់ដារ និង Khmer SentencePiece BPE')}
+          {viewMode === 'vocab_growth' && tr('D3.js Heaps’ Law vocabulary saturation curves across dataset scale vs. compression gain', 'ខ្សែកោង D3.js បង្ហាញកំណើនវាក្យសព្ទថ្មីធៀបនឹងទំហំសំណុំទិន្នន័យ និងប្រសិទ្ធភាពបង្រួម')}
           {viewMode === 'heatmap' && tr('Linguistic register compression across vocab configurations', 'ការបង្រួមកម្រិតភាសាខ្មែរឆ្លងកាត់ទំហំវាក្យសព្ទផ្សេងៗ')}
           {viewMode === 'syllable_efficiency' && tr('Character-to-syllable mapping efficiency & cluster complexity across Khmer samples', 'ប្រសិទ្ធភាពបំប្លែងតួអក្សរទៅជាព្យាង្គ និងភាពស្មុគស្មាញចង្កោមឆ្លងកាត់អត្ថបទគំរូ')}
           {viewMode === 'token_char_ratio' && tr('Tracks tokens-per-character ratio across live text clauses and corpus segments', 'តាមដានសមាមាត្រថូខិនធៀបនឹងតួអក្សរឆ្លងកាត់កង់ឃ្លា និងប្រភេទអត្ថបទ')}
@@ -340,7 +370,10 @@ export const TokenizerLab: React.FC = () => {
 
       {/* 1b. Interactive SentencePiece Subword Sandbox */}
       {(viewMode === 'sandbox' || viewMode === 'all') && (
-        <TokenizerSandbox externalText={inputText} />
+        <TokenizerSandbox
+          externalText={inputText}
+          onTextChange={(next) => setInputText(next)}
+        />
       )}
 
       {/* 2. Khmer Vocabulary Suggestion Helper Component */}
@@ -351,6 +384,16 @@ export const TokenizerLab: React.FC = () => {
       {/* 3. D3 Interactive Token Distribution & Granularity Spectrum */}
       {(viewMode === 'distribution' || viewMode === 'all') && (
         <TokenDistributionChart comparison={result} />
+      )}
+
+      {/* 3b. D3 Comparative TPC Compression Analysis Histogram */}
+      {(viewMode === 'compression' || viewMode === 'all') && (
+        <CompressionAnalysisChart activeText={inputText} />
+      )}
+
+      {/* 3c. D3 Vocabulary Growth vs. Dataset Size */}
+      {(viewMode === 'vocab_growth' || viewMode === 'all') && (
+        <VocabularyGrowthChart />
       )}
 
       {/* 4. D3 Linguistic Register Compression Heatmap & Vocab Size Optimizer */}

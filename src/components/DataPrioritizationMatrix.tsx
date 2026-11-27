@@ -3,6 +3,7 @@ import { KHMER_RESOURCES } from '../data/khmerResources';
 import { DatasetTier, KhmerResource } from '../types';
 import { KhmerRagPipelineSimulator } from './KhmerRagPipelineSimulator';
 import { KhmerScriptValidator } from './KhmerScriptValidator';
+import { CorpusPerplexitySimulator } from './CorpusPerplexitySimulator';
 import { useLanguage } from '../contexts/LanguageContext';
 import khmerCorpusImg from '../assets/images/khmer_corpus_curation_1794452345081.jpg';
 import {
@@ -374,6 +375,15 @@ export const DataPrioritizationMatrix: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* D3 Perplexity Projection by Dataset Size & Tier Quality */}
+      <CorpusPerplexitySimulator
+        targetCorpusB={targetCorpusB}
+        tier1Weight={tier1Weight}
+        tier2Weight={tier2Weight}
+        tier3Weight={tier3Weight}
+        tier4Weight={tier4Weight}
+      />
 
       {/* Interactive Catalog & Resource Explorer */}
       <div className="space-y-4">
